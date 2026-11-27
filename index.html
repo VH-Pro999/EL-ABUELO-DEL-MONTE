@@ -67,6 +67,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#070910;col
 }
 @media(max-width:480px){.titleName{font-size:clamp(13px,4.5vw,21px);letter-spacing:0}.pad{left:10px;bottom:12px;grid-template-columns:repeat(3,42px);grid-template-rows:repeat(2,40px)}.jump{right:14px;bottom:18px;width:62px;height:62px}#hud{padding:7px}.hudCard{width:42vw}#skinPicker{margin:15px 0 18px;gap:9px}#skinDots{gap:8px}#skinDots button{width:15px;height:15px}}
 </style>
+<!-- Final encounter balanced for fairer timing and lower projectile density. -->
 </head>
 <body>
 <div id="game">
@@ -388,6 +389,7 @@ function spawnBluePairs(){const a=arena(),count=pattern?.count??menuPressure?.co
 function spawnRandomLanes(){const a=arena(),y1=rand(a.y+50,a.floor-50),y2=clamp(y1+rand(-95,95),a.y+45,a.floor-45);spawnGapWall('left',rand(230,300),y1,rand(88,125));spawnGapWall('right',rand(245,315),y2,rand(88,125));}
 function spawnHorizontalSlides(){const a=arena(),leftY=a.floor-rand(24,70),rightY=a.y+rand(28,80);for(let i=0;i<5;i++){spawnBullet(a.x-15,leftY-i*12,rand(210,275),0,'thorn',6,4.2);spawnBullet(a.x+a.w+15,rightY+i*11,-rand(230,285),0,'thorn',8,4.2);}}
 function spawnVerticalLines(){const a=arena(),gap=rand(a.x+a.w*.36,a.x+a.w*.64);for(let x=a.x+16;x<a.x+a.w-10;x+=31){if(Math.abs(x-gap)<63)continue;spawnBullet(x,a.y-14,rand(-5,5),rand(150,205),'thorn',7,5);spawnBullet(x,a.floor+14,rand(-5,5),-rand(150,205),'thorn',7,5);}}
+function spawnFinalVerticalLines(){const a=arena(),gap=rand(a.x+a.w*.36,a.x+a.w*.64),gapSize=88;let index=0;for(let x=a.x+22;x<a.x+a.w-14;x+=42,index++){if(Math.abs(x-gap)<gapSize)continue;const fromTop=index%2===0;spawnBullet(x,fromTop?a.y-14:a.floor+14,rand(-4,4),fromTop?rand(135,165):-rand(135,165),'thorn',6,4.2);}}
 function spawnVerticalWall(from='top',speed=260,gapX=null,gapSize=120){const a=arena(),dir=from==='top'?1:-1,y=from==='top'?a.y-18:a.floor+18;gapX=gapX??rand(a.x+55,a.x+a.w-55);for(let x=a.x+12;x<a.x+a.w-8;x+=25){if(Math.abs(x-gapX)<gapSize/2)continue;spawnBullet(x,y,rand(-6,6),dir*speed,'thorn',8,4.5);}}
 function spawnConvergingWalls(){const a=arena(),gap1=rand(a.y+65,a.floor-65),gap2=clamp(gap1+rand(-90,90),a.y+55,a.floor-55);spawnGapWall('left',290,gap1,112);spawnGapWall('right',290,gap2,112);}
 function spawnPairedLanes(){const a=arena(),y=rand(a.y+55,a.floor-55),offset=rand(65,110);for(let i=0;i<2;i++){const yy=clamp(y+(i?offset:-offset),a.y+30,a.floor-30);spawnBullet(a.x-15,yy,285,0,i?'blue':'thorn',i?8:7,4.4);spawnBullet(a.x+a.w+15,clamp(yy+rand(-30,30),a.y+30,a.floor-30),-285,0,i?'thorn':'blue',8,4.4);}}
@@ -484,22 +486,18 @@ function runPatternTimeline(){
   onceAt(3.65,'mix5',()=>{spawnConvergingWalls();spawnBlasterBarrage(2,20,.6,.25);flash=.12;});
  }
  else if(id==='finalSequence'){
-  onceAt(.12,'finalSlam1',()=>{setHeartMode('blue');spawnWallSlam('left',3);});
-  onceAt(.82,'finalSlam2',()=>spawnWallSlam('right',3));
-  onceAt(1.52,'finalSlam3',()=>spawnWallSlam('left',3));
-  onceAt(2.22,'finalSlam4',()=>spawnWallSlam('right',3));
-  onceAt(3.12,'finalVertical',()=>{setHeartMode('red');spawnVerticalLines();});
-  onceAt(4.05,'finalTravel',()=>{spawnGapWall('left',320,a.y+a.h*.55,120);spawnHorizontalSlides();});
-  onceAt(5.1,'finalWalls',()=>{spawnConvergingWalls();spawnCrossBeams('x',.7,.25);});
-  onceAt(6.15,'finalWalls2',()=>{spawnVerticalWall('top',260,a.x+a.w*.45,128);spawnVerticalWall('bottom',260,a.x+a.w*.58,128);});
-  onceAt(6.95,'orbitStart',()=>spawnOrbitingBlasters(8,5.8,5));
-  onceAt(8.05,'finalMix',()=>{spawnBlasterBarrage(4,20,.48,.26);spawnRandomLanes();});
-  onceAt(9.35,'lastCross',()=>spawnCrossBeams('plus',.48,.26));
+  // Secuencia final rebalanceada: menos capas simultáneas, más espacio para reaccionar.
+  onceAt(.12,'finalSlam',()=>{setHeartMode('blue');spawnWallSlam('left',1);});
+  onceAt(1.55,'finalVertical',()=>{setHeartMode('red');spawnFinalVerticalLines();});
+  onceAt(3.0,'finalGap',()=>spawnGapWall('left',250,rand(a.y+62,a.floor-62),150));
+  onceAt(4.45,'finalPlus',()=>spawnCrossBeams('plus',.95,.20));
+  onceAt(6.05,'orbitStart',()=>spawnOrbitingBlasters(4,3.1,.9));
+  onceAt(8.0,'finalBeam',()=>spawnTargetedBeam(14,.95,.22));
  }
 }
 function setHeartMode(next){const a=arena();heart.mode=next;heart.vy=0;heart.grounded=next!=='red';heart.platformIndex=-1;if(next==='blue')heart.y=a.floor;else if(next==='green')heart.y=a.y+12;else heart.y=clamp(heart.y,a.y+20,a.floor-20);syncControls();}
 function spawnOrbitingBlasters(count=8,speed=4.6,laps=5){const a=arena(),cx=a.x+a.w*.5,cy=a.y+a.h*.5,r=Math.min(a.w,a.h)*.43;orbiters=[];for(let i=0;i<count;i++)orbiters.push({angle:TAU*i/count,initialAngle:TAU*i/count,r,speed,fire:.18+i*.08,done:false});pattern.orbitCenter={x:cx,y:cy};pattern.orbitLaps=laps;pattern.orbitStart=pattern.elapsed;}
-function updateOrbiters(dt){if(!orbiters.length||!pattern)return;const c=pattern.orbitCenter;if(!c)return;for(const o of orbiters){if(o.done)continue;o.angle+=o.speed*dt;const x=c.x+Math.cos(o.angle)*o.r,y=c.y+Math.sin(o.angle)*o.r;o.fire-=dt;if(o.fire<=0){spawnBlasterBeam(x,y,15,.34,.23,heart.x,heart.y);o.fire=.48;}if(o.angle>=TAU*pattern.orbitLaps+o.initialAngle){o.done=true;}}if(orbiters.every(o=>o.done))orbiters=[];}
+function updateOrbiters(dt){if(!orbiters.length||!pattern)return;const c=pattern.orbitCenter;if(!c)return;const finalMode=pattern.id==='finalSequence';for(const o of orbiters){if(o.done)continue;o.angle+=o.speed*dt;const x=c.x+Math.cos(o.angle)*o.r,y=c.y+Math.sin(o.angle)*o.r;o.fire-=dt;if(o.fire<=0){spawnBlasterBeam(x,y,finalMode?12:15,finalMode?.58:.34,finalMode?.20:.23,heart.x,heart.y);o.fire=finalMode?.82:.48;}if(o.angle>=TAU*pattern.orbitLaps+o.initialAngle){o.done=true;}}if(orbiters.every(o=>o.done))orbiters=[];}
 function drawEmitter(x,y){ctx.save();ctx.translate(x,y);ctx.fillStyle='#b7a4c7';ctx.shadowColor='#c99cff';ctx.shadowBlur=13;ctx.beginPath();ctx.arc(0,0,11,0,TAU);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#302437';ctx.fillRect(-6,-3,4,4);ctx.fillRect(2,-3,4,4);ctx.fillStyle='#f8d4a8';ctx.fillRect(-4,4,8,2);ctx.restore();}
 function startRandomOpening(){
  attackDeck=shuffle(ATTACK_POOL);const id=drawNextAttack();const soul=modeForAttack(id);const duration=id==='openingSuper'?6.25:id.startsWith('platform')?5.8:5.35;startPattern(id,duration,soul);
@@ -508,7 +506,7 @@ function beginEnemyTurn(){
  menuPressure=null;bullets=[];hazards=[];platforms=[];orbiters=[];
  if(player.hp<=0){finishDefeat();return;}if(boss.hp<=0){finishVictory(false);return;}
  boss.turn++;boss.phase=phaseNow();
- if(boss.hp/boss.max<.22&&!finaleStarted){finaleStarted=true;startPattern('finalSequence',12.45,'blue');return;}
+ if(boss.hp/boss.max<.22&&!finaleStarted){finaleStarted=true;startPattern('finalSequence',9.45,'blue');return;}
  const id=drawNextAttack(),soul=modeForAttack(id);
  const base=id==='openingSuper'?6.25:id==='flickerMix'||id==='flickerCombo'||id==='flickerWallSlide'?5.9:id.startsWith('wallSlam')?4.6:id.startsWith('platform')||id==='movingPlatforms'||id==='liftPlatform'?5.8:5.35;
  const duration=base+(boss.phase-1)*.35;
