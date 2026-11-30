@@ -290,23 +290,31 @@ function beginBoss(){scene='battle';mode='dialog';bullets=[];hazards=[];menuPres
  showDialogue(['La cueva se ensancha y revela una cámara de piedra.','EL DIABLO: «Viniste por leña... y encontraste lo que dormía bajo el monte».','Eusebio: «No voy a dejar que salgas de aquí».'],()=>startRandomOpening());
  updateHud();
 }
-function showDialogue(lines,next){dialogLines=lines;dialogIndex=0;dialogNext=next||null;mode='dialog';dialogText.textContent=dialogLines[0];dialogue.style.display='block';menu.style.display='none';actionLabel.style.display='none';interactTouch.style.display='none';}
+function clearBattleHazards(){
+ if(scene!=='battle')return;
+ // Menus and dialogue are safe decision windows: no projectile, beam or pattern remains active.
+ bullets=[];hazards=[];platforms=[];orbiters=[];pattern=null;menuPressure=null;
+}
+function showDialogue(lines,next){
+ if(scene==='battle')clearBattleHazards();
+ dialogLines=lines;dialogIndex=0;dialogNext=next||null;mode='dialog';dialogText.textContent=dialogLines[0];dialogue.style.display='block';menu.style.display='none';actionLabel.style.display='none';interactTouch.style.display='none';
+}
 function advanceDialogue(){if(mode!=='dialog')return;if(dialogIndex<dialogLines.length-1){dialogIndex++;dialogText.textContent=dialogLines[dialogIndex];return;}dialogue.style.display='none';const fn=dialogNext;dialogNext=null;if(fn)fn();else{mode=scene==='battle'?'menu':'explore';if(mode==='menu')showMainMenu();}updateHud();}
 dialogue.addEventListener('click',advanceDialogue);
 function setMenuButtons(items,kind){menu.innerHTML='';menuKind=kind;for(const item of items){const b=document.createElement('button');b.textContent=item.label;b.className=item.className||'';b.disabled=!!item.disabled;b.addEventListener('click',item.fn);menu.appendChild(b);}menu.style.display='grid';$('menuSubLabel').style.display='none';}
-function showMainMenu(){mode='menu';actionLabel.style.display='none';dialogue.style.display='none';interactTouch.style.display='none';setMenuButtons([
+function showMainMenu(){if(scene==='battle')clearBattleHazards();mode='menu';menuPressure=null;actionLabel.style.display='none';dialogue.style.display='none';interactTouch.style.display='none';setMenuButtons([
  {label:'✦  LUCHAR',className:'fight',fn:beginFight},
  {label:'◈  ACTUAR',className:'act',fn:showActMenu},
  {label:'✚  OBJETO',className:'item',fn:showItemMenu},
  {label:'♡  PIEDAD',className:'mercy',fn:tryMercy}
  ],'main');updateHud();}
-function showActMenu(){setMenuButtons([
+function showActMenu(){if(scene==='battle')clearBattleHazards();menuPressure=null;mode='menu';setMenuButtons([
  {label:'PREGUNTAR',fn:()=>chooseAct('ask')},
  {label:'ESCUCHAR',fn:()=>chooseAct('listen')},
  {label:'RECORDAR',fn:()=>chooseAct('memory')},
  {label:'VOLVER',fn:showMainMenu}
  ],'act');}
-function showItemMenu(){setMenuButtons([
+function showItemMenu(){if(scene==='battle')clearBattleHazards();menuPressure=null;mode='menu';setMenuButtons([
  {label:`HIERBA  ×${player.herbs}`,disabled:player.herbs<=0,fn:()=>useItem('herb')},
  {label:`BOTIQUÍN  ${player.medkit?'×1':'—'}`,disabled:!player.medkit||player.hp>=player.max,fn:()=>useItem('medkit')},
  {label:player.hasEchoOrb?(player.echoOrbEquipped?'DESACTIVAR ORBE':`CANALIZAR ORBE · ${player.echoCharges} CARGAS`):'ORBE DE ECO NO ENCONTRADO',disabled:!player.hasEchoOrb||(!player.echoOrbEquipped&&player.echoCharges<=0),fn:toggleEchoOrb},
@@ -350,8 +358,8 @@ function useItem(type){
 function tryMercy(){
  if(actPuzzle.solved&&boss.hp/boss.max<.55){finishVictory('memory');return;}
  if(player.resolve>=4&&boss.hp/boss.max<.25){finishVictory('spare');return;}
- if(!falseMercyUsed&&boss.hp/boss.max<.68){falseMercyUsed=true;showDialogue(['El Diablo baja los brazos. «Puedes volver a casa, Eusebio».','La cueva queda en silencio por un instante.','El borde de la arena se ilumina: era una falsa tregua.'],()=>startPattern('menuSnare',5.5,'blue'));return;}
- showDialogue(['Eusebio extiende una mano.','El Diablo no acepta la oferta. La cueva responde con una ráfaga de proyectiles.'],()=>startPattern('menuSnare',5.1,boss.turn%2?'red':'blue'));
+ if(!falseMercyUsed&&boss.hp/boss.max<.68){falseMercyUsed=true;showDialogue(['El Diablo baja los brazos. «Puedes volver a casa, Eusebio».','La cueva queda en silencio por un instante.','El borde de la arena se ilumina: era una falsa tregua.'],()=>beginEnemyTurn());return;}
+ showDialogue(['Eusebio extiende una mano.','El Diablo no acepta la oferta. Responderá durante su siguiente turno.'],()=>beginEnemyTurn());
 }
 function finishVictory(ending='fight'){
  scene='battle';mode='win';menu.style.display='none';dialogue.style.display='none';actionLabel.style.display='none';
@@ -371,6 +379,8 @@ function chooseSkin(i){currentSkin=(i+skins.length)%skins.length;document.queryS
 document.querySelectorAll('#skinDots button').forEach((b)=>b.addEventListener('click',()=>{chooseSkin(Number(b.dataset.skin));unlockAudio();}));
 $('skinPrev').addEventListener('click',()=>{chooseSkin(currentSkin-1);unlockAudio();});$('skinNext').addEventListener('click',()=>{chooseSkin(currentSkin+1);unlockAudio();});chooseSkin(0);
 function arena(){return A();}
+// Anchor for attacks emitted from the Diablo's sprite (used by homing shots and targeted beams).
+function devilPoint(){return {x:W*.5,y:H*.305};}
 const ATTACK_POOL=[
  'openingSuper','rootGap','bluePairs','randomLanes','platformOne','platformSeven',
  'movingPlatforms','liftPlatform','horizontalSlides','platformBlasters',
@@ -567,6 +577,7 @@ function startRandomOpening(){
  attackDeck=shuffle(ATTACK_POOL);const id=drawNextAttack();const soul=modeForAttack(id);const duration=id==='openingSuper'?6.25:id.startsWith('platform')?5.8:5.35;startPattern(id,duration,soul);
 }
 function beginEnemyTurn(){
+ if(scene!=='battle'||['deathAnim','dead','win','attack','dodge'].includes(mode)||pattern)return;
  menuPressure=null;bullets=[];hazards=[];platforms=[];orbiters=[];
  if(player.hp<=0){finishDefeat();return;}if(boss.hp<=0){finishVictory(false);return;}
  boss.turn++;boss.phase=phaseNow();
@@ -584,6 +595,8 @@ function triggerLastStand(){
  updateHud();
 }
 function applyPlayerDamage(dmg,type='normal'){
+ // Incoming attacks can only hurt Eusebio during the active dodge phase, never while any menu/dialogue is open.
+ if(scene==='battle'&&mode!=='dodge')return;
  if(heart.inv>0||mode==='deathAnim'||mode==='dead')return;
  const next=player.hp-dmg;
  if(next<=0&&!lastStandUsed){triggerLastStand();return;}
@@ -637,7 +650,8 @@ function updatePlatformsAndHeart(dt){
  heart.x=clamp(heart.x,a.x+12,a.x+a.w-12);heart.y=clamp(heart.y,a.y+12,a.floor);
 }
 function updateDodge(dt){
- if(mode!=='dodge'||!pattern)return;
+ if(mode!=='dodge')return;
+ if(!pattern){bullets=[];hazards=[];platforms=[];orbiters=[];showMainMenu();syncControls();updateHud();return;}
  pattern.elapsed+=dt;updatePlatformsAndHeart(dt);
  if(pattern.timelineOnly)runPatternTimeline();
  else{
@@ -651,13 +665,7 @@ function updateDodge(dt){
  advanceBullets(dt);
  for(const h of hazards){if(h.wait>0){h.wait-=dt;if(h.wait<=0)h.active=true;}else if(h.life>0){h.life-=dt;if(h.active&&!h.hit&&heart.inv<=0&&lineDistance(heart.x,heart.y,h.x1,h.y1,h.x2,h.y2)<h.width/2+7){hitPlayer('ember');h.hit=true;}}}
  hazards=hazards.filter(h=>h.wait>0||h.life>0);
- if(pattern.elapsed>=pattern.duration){pattern=null;bullets=[];hazards=[];platforms=[];orbiters=[];if(player.hp>0){mode='menu';touch.style.display='none';showMainMenu();if(boss.phase===3&&boss.turn>=7&&boss.turn%2===1)startMenuPressure();}else finishDefeat();}
-}
-function startMenuPressure(){menuPressure={time:2.9,next:.18,count:0};flash=.16;}
-function updateMenuPressure(dt){if(!menuPressure||mode!=='menu')return;const a=arena();menuPressure.time-=dt;menuPressure.next-=dt;const dx=(pressed('ArrowRight')||pressed('d')?1:0)-(pressed('ArrowLeft')||pressed('a')?1:0),dy=(pressed('ArrowDown')||pressed('s')?1:0)-(pressed('ArrowUp')||pressed('w')?1:0);heart.userMoving=!!(dx||dy||pressed('Space'));if(heart.mode==='red'){const l=Math.hypot(dx,dy)||1;heart.x+=dx/l*250*dt;heart.y+=dy/l*250*dt;}else if(heart.mode==='blue'){heart.x+=dx*250*dt;heart.vy+=1120*dt;heart.y+=heart.vy*dt;if((pressed('Space')||pressed('ArrowUp')||pressed('w'))&&heart.grounded){heart.vy=-470;heart.grounded=false;}if(heart.y>=a.floor){heart.y=a.floor;heart.vy=0;heart.grounded=true;}}else{heart.x+=dx*250*dt;heart.vy-=1120*dt;heart.y+=heart.vy*dt;if((pressed('Space')||pressed('ArrowDown')||pressed('s'))&&heart.grounded){heart.vy=470;heart.grounded=false;}if(heart.y<=a.y+12){heart.y=a.y+12;heart.vy=0;heart.grounded=true;}}heart.x=clamp(heart.x,a.x+12,a.x+a.w-12);heart.y=clamp(heart.y,a.y+12,a.floor);
- if(menuPressure.next<=0){menuPressure.count++;if(menuPressure.count%4===0){spawnHomingFan(2,158);spawnRadial(W*.5,H*.31,8,132,'wisp',menuPressure.count*.17);}else if(menuPressure.count%4===1){spawnBlasterBarrage(2,13,.55,.22);}else if(menuPressure.count%4===2){spawnBluePairs();}else{spawnGapWall(menuPressure.count%2?'left':'right',270,rand(a.y+45,a.y+a.h-45),132);}menuPressure.next=.58;}
- advanceBullets(dt);for(const h of hazards){if(h.wait>0){h.wait-=dt;if(h.wait<=0)h.active=true;}else if(h.life>0){h.life-=dt;if(h.active&&!h.hit&&heart.inv<=0&&lineDistance(heart.x,heart.y,h.x1,h.y1,h.x2,h.y2)<h.width/2+7){hitPlayer('ember');h.hit=true;}}}hazards=hazards.filter(h=>h.wait>0||h.life>0);if(heart.inv>0)heart.inv=Math.max(0,heart.inv-dt);
- if(menuPressure.time<=0){menuPressure=null;bullets=[];hazards=[];}
+ if(pattern.elapsed>=pattern.duration){pattern=null;bullets=[];hazards=[];platforms=[];orbiters=[];if(player.hp>0){mode='menu';touch.style.display='none';showMainMenu();syncControls();updateHud();}else finishDefeat();}
 }
 function updateEusebioMotion(dx,dy,dt){
  const moving=Math.abs(dx)+Math.abs(dy)>.01;
@@ -686,7 +694,11 @@ function update(dt){frame++;updateDevilAnimation(dt);if(screenShake>0)screenShak
   homePlayer.x=clamp(homePlayer.x+dx/l*225*dt,W*.06,W*.94);homePlayer.y=clamp(homePlayer.y+dy/l*225*dt,H*.64,H*.94);
  }
  if(mode==='attack'){attackTime+=dt;attackValue+=attackDir*dt*1.32;if(attackValue>=1){attackValue=1;attackDir=-1;}if(attackValue<=0){attackValue=0;attackDir=1;}}
- if(mode==='dodge')updateDodge(dt);if(mode==='menu'&&menuPressure)updateMenuPressure(dt);if(scene==='battle'&&player.hp>0)updateEchoDrain(dt);
+ if(mode==='dodge')updateDodge(dt);if(scene==='battle'&&mode==='dodge'&&player.hp>0)updateEchoDrain(dt);
+ // Battle-state watchdog: never leave the player in an invisible/idle turn.
+ if(scene==='battle'&&mode==='dodge'&&!pattern){bullets=[];hazards=[];platforms=[];orbiters=[];showMainMenu();syncControls();updateHud();}
+ if(scene==='battle'&&(mode==='menu'||mode==='dialog'||mode==='attack')){if(pattern||bullets.length||hazards.length||platforms.length||orbiters.length)clearBattleHazards();}
+ if(scene==='battle'&&mode==='menu'&&menu.style.display==='none'&&dialogue.style.display!=='block'){showMainMenu();syncControls();updateHud();}
  if(mode==='deathAnim'&&deathAnim){deathAnim.t+=dt;if(deathAnim.t>=2.35){mode='dead';$('endScreen').style.display='flex';}}
 }
 function keyDown(e){const k=e.key.length===1?e.key.toLowerCase():e.key;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','Enter'].includes(e.key))e.preventDefault();keys[k]=true;if(e.repeat)return;
@@ -1003,7 +1015,7 @@ function draw(){ctx.save();if(screenShake>0)ctx.translate(rand(-screenShake,scre
 function loop(t){const dt=Math.min(.035,(t-last)/1000||0);last=t;update(dt);updateMusic();draw();requestAnimationFrame(loop);}
 
 // Small mobile controls: hold directions during enemy patterns or while exploring.
-function syncControls(){const menuDodge=mode==='menu'&&!!menuPressure;if(W<=820&&(mode==='explore'||mode==='home'||mode==='dodge'||menuDodge))touch.style.display='block';else touch.style.display='none';const pad=touch.querySelector('.pad'),jump=touch.querySelector('.jump');if(pad)pad.style.bottom=menuDodge?'118px':'';if(jump){jump.style.display=(mode==='dodge'||menuDodge)&&(heart.mode==='blue'||heart.mode==='green')?'block':'none';jump.style.bottom=menuDodge?'118px':'';jump.textContent=heart.mode==='green'?'EMPUJE':'SALTO';}if((mode==='explore'||mode==='home')&&W<=820){interactTouch.style.display='block';interactTouch.textContent=mode==='home'?'USAR':'HABLAR';}else interactTouch.style.display='none';}
+function syncControls(){const menuDodge=false;if(W<=820&&(mode==='explore'||mode==='home'||mode==='dodge'||menuDodge))touch.style.display='block';else touch.style.display='none';const pad=touch.querySelector('.pad'),jump=touch.querySelector('.jump');if(pad)pad.style.bottom=menuDodge?'118px':'';if(jump){jump.style.display=(mode==='dodge'||menuDodge)&&(heart.mode==='blue'||heart.mode==='green')?'block':'none';jump.style.bottom=menuDodge?'118px':'';jump.textContent=heart.mode==='green'?'EMPUJE':'SALTO';}if((mode==='explore'||mode==='home')&&W<=820){interactTouch.style.display='block';interactTouch.textContent=mode==='home'?'USAR':'HABLAR';}else interactTouch.style.display='none';}
 const observer=new MutationObserver(syncControls);observer.observe(menu,{attributes:true,attributeFilter:['style']});
 setInterval(syncControls,250);
 updateHud();requestAnimationFrame(loop);
